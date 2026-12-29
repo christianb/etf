@@ -8,13 +8,14 @@
   const WD_RATE = 4;
 
   const state = load() || {
+    depots: [{ id: "d1", name: "Depot 1", rows: [] }],
     purchases: [],
-    holdings: [],
     rates: Object.assign({}, DEFAULT_RATES),
     rateMode: "perEtf",
     rateSingle: 8,
     ui: { mode: null, lang: "de", projView: "value", projNet: true }
   };
+  if (!Array.isArray(state.depots) || !state.depots.length) state.depots = [{ id: "d1", name: "Depot 1", rows: [] }];
   if (!state.ui) state.ui = { mode: null, lang: "de", projView: "value", projNet: true };
   if (!state.ui.lang) state.ui.lang = "de";
   if (PROJ_VIEWS.indexOf(state.ui.projView) === -1) state.ui.projView = "value";
@@ -34,6 +35,29 @@
   function toRowArray(rows) {
     return rows.filter(r => r && String(r.q || "").trim()).map(r => ({ q: String(r.q), v: Number(r.v) || 0 }));
   }
+  function normalizeDepots(s) {
+    let raw = null;
+    if (Array.isArray(s.depots)) raw = s.depots;
+    else if (s.holdings != null) raw = [{ id: "d1", name: "Depot 1", rows: s.holdings }];
+    if (!raw || !raw.length) raw = [{ id: "d1", name: "Depot 1", rows: [] }];
+    const out = [];
+    const used = {};
+    raw.forEach((d, i) => {
+      if (!d || typeof d !== "object") return;
+      let id = typeof d.id === "string" ? d.id.trim() : "";
+      if (!id || used[id]) {
+        let n = i + 1;
+        while (used["d" + n]) n++;
+        id = "d" + n;
+      }
+      used[id] = true;
+      const fallback = "Depot " + (out.length + 1);
+      const name = typeof d.name === "string" ? d.name : fallback;
+      out.push({ id, name, rows: normalizeRows(d.rows) });
+    });
+    if (!out.length) return [{ id: "d1", name: "Depot 1", rows: [] }];
+    return out;
+  }
   function load() {
     try {
       const raw = localStorage.getItem(LS_KEY);
@@ -41,8 +65,8 @@
       const s = JSON.parse(raw);
       const ui = s.ui && typeof s.ui === "object" ? s.ui : {};
       return {
+        depots: normalizeDepots(s),
         purchases: normalizeRows(s.purchases),
-        holdings: normalizeRows(s.holdings),
         rates: Object.assign({}, DEFAULT_RATES, s.rates),
         rateMode: s.rateMode === "single" ? "single" : "perEtf",
         rateSingle: Number.isFinite(Number(s.rateSingle)) ? Math.max(0, Number(s.rateSingle)) : 8,
@@ -72,6 +96,22 @@
   }
   function unknownRows(rows) {
     return rows.filter(r => String(r.q || "").trim() && !resolveEtf(r.q)).length;
+  }
+  function allHoldingRows() {
+    const out = [];
+    for (const d of state.depots) for (const r of d.rows) out.push(r);
+    return out;
+  }
+  function nextDepotId() {
+    let n = 1;
+    while (state.depots.some(d => d.id === "d" + n)) n++;
+    return "d" + n;
+  }
+  function nextDepotName() {
+    let n = state.depots.length + 1;
+    const names = state.depots.map(d => d.name);
+    while (names.indexOf(t("depot.name", { n })) !== -1 || names.indexOf("Depot " + n) !== -1) n++;
+    return t("depot.name", { n });
   }
 
   function renderEtfDatalist() {
@@ -127,8 +167,8 @@
     </div>`;
   }
 
-  function createRowEditor(containerId, rows, onLive) {
-    const el = document.getElementById(containerId);
+  function createRowEditor(el, rows, onLive) {
+    if (!el) return { render: () => {} };
     function render() {
       if (!rows.length) rows.push({ q: "", v: "" });
       el.innerHTML = rows.map((r, i) => rowHTML(r, i, i === rows.length - 1)).join("");
@@ -203,34 +243,75 @@
     return { render };
   }
 
-  function sumLine(elId, label, byId, rows) {
+  function sumLineHTML(label, byId, rows) {
     const total = Object.values(byId).reduce((s, v) => s + v, 0);
     const positions = Object.values(byId).filter(v => v > 0).length;
     const unknown = unknownRows(rows);
     const items = ETFS.map(e => ({ etf: e, value: byId[e.id] || 0 })).filter(i => i.value > 0);
     const ter = ETFCalc.aggregate(items).ter;
     const terHtml = total > 0 ? ` · <span class="sum-ter">${esc(t("sum.ter", { pct: fmtPct2(ter) }))}</span>` : "";
-    document.getElementById(elId).innerHTML = `<span class="sum-label">${label} · ${positions} ${tpl("sum.pos", positions)}${terHtml}</span><span class="sum-value">${fmtEuro(total)}</span>`
+    return `<span class="sum-label">${label} · ${positions} ${tpl("sum.pos", positions)}${terHtml}</span><span class="sum-value">${fmtEuro(total)}</span>`
       + (unknown ? `<span class="muted sum-hint">(${unknown} ${tpl("sum.unk", unknown)})</span>` : "");
+  }
+  function sumLine(elId, label, byId, rows) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    el.innerHTML = sumLineHTML(label, byId, rows);
+  }
+  function fineBarHTML(byId) {
+    const items = ETFS.map(e => ({ etf: e, value: byId[e.id] || 0 })).filter(i => i.value > 0);
+    if (!items.length) return "";
+    return regionBarHTML(ETFCalc.aggregate(items));
   }
 
   // --- Bestand ---
+  function depotCardHTML(d, multi) {
+    const delBtn = multi
+      ? `<button class="icon-btn icon-del depot-del" type="button" data-depot-del="${esc(d.id)}" title="${esc(t("depot.del"))}" aria-label="${esc(t("depot.del"))}">${ICON_TRASH}</button>`
+      : "";
+    return `<div class="card depot-card" data-depot-card="${esc(d.id)}">
+      <div class="depot-head">
+        <input class="depot-name" data-depot-name="${esc(d.id)}" value="${esc(d.name)}" aria-label="${esc(t("depot.nameAria"))}" placeholder="${esc(t("depot.nameAria"))}" autocomplete="off">
+        ${delBtn}
+      </div>
+      <div id="depot-rows-${esc(d.id)}"></div>
+      <div id="depot-sum-${esc(d.id)}" class="holdings-sum depot-sum"></div>
+      <div id="depot-fine-${esc(d.id)}" class="holdings-fine"></div>
+    </div>`;
+  }
+  function renderDepots() {
+    const wrap = document.getElementById("depots");
+    if (!wrap) return;
+    const multi = state.depots.length > 1;
+    wrap.innerHTML = state.depots.map(d => depotCardHTML(d, multi)).join("");
+    for (const d of state.depots) {
+      createRowEditor(document.getElementById("depot-rows-" + d.id), d.rows, holdingsLive);
+    }
+  }
+  function updateDepotSums() {
+    for (const d of state.depots) {
+      const byId = sumById(d.rows);
+      const sumEl = document.getElementById("depot-sum-" + d.id);
+      if (sumEl) sumEl.innerHTML = sumLineHTML(t("sum.holdings"), byId, d.rows);
+      const fineEl = document.getElementById("depot-fine-" + d.id);
+      if (fineEl) fineEl.innerHTML = fineBarHTML(byId);
+    }
+  }
   function updateHoldingsFine() {
     const el = document.getElementById("holdings-fine");
     if (!el) return;
-    const byId = sumById(state.holdings);
-    const items = ETFS.map(e => ({ etf: e, value: byId[e.id] || 0 })).filter(i => i.value > 0);
-    if (!items.length) { el.innerHTML = ""; return; }
-    el.innerHTML = regionBarHTML(ETFCalc.aggregate(items));
+    el.innerHTML = fineBarHTML(sumById(allHoldingRows()));
   }
   function updateHoldingsSum() {
-    sumLine("holdings-sum", t("sum.holdings"), sumById(state.holdings), state.holdings);
+    updateDepotSums();
+    const rows = allHoldingRows();
+    sumLine("holdings-sum", t("sum.total"), sumById(rows), rows);
     updateHoldingsFine();
   }
   function holdingsLive() { updateHoldingsSum(); renderProjRates(); updateProjection(); }
 
   function updateKpis(projLast) {
-    const hTotal = Object.values(sumById(state.holdings)).reduce((s, v) => s + v, 0);
+    const hTotal = Object.values(sumById(allHoldingRows())).reduce((s, v) => s + v, 0);
     const mTotal = Object.values(sumById(state.purchases)).reduce((s, v) => s + v, 0);
     const set = (id, txt) => { const n = document.getElementById(id); if (n) n.textContent = txt; };
     set("kpi-holdings", fmtEuro(hTotal));
@@ -268,7 +349,7 @@
 
   function renderProjRates() {
     renderRateMode();
-    const hById = sumById(state.holdings);
+    const hById = sumById(allHoldingRows());
     const pById = sumById(state.purchases);
     const GROUP_ORDER = { world: 0, allworld: 1, europa: 2, em: 3 };
     const list = ETFS.filter(e => (hById[e.id] || 0) > 0 || (pById[e.id] || 0) > 0)
@@ -489,7 +570,7 @@
 
   function updateProjection() {
     renderProjNet();
-    const hById = sumById(state.holdings);
+    const hById = sumById(allHoldingRows());
     const pById = sumById(state.purchases);
     const holdings = ETFS.map(e => hById[e.id] || 0);
     const monthly = ETFS.map(e => pById[e.id] || 0);
@@ -517,8 +598,9 @@
   // --- Init ---
   function exportPayload() {
     return {
-      app: "etfplaner", version: 1, exportedAt: new Date().toISOString(),
-      holdings: toRowArray(state.holdings), purchases: toRowArray(state.purchases),
+      app: "etfplaner", version: 2, exportedAt: new Date().toISOString(),
+      depots: state.depots.map(d => ({ name: d.name, rows: toRowArray(d.rows) })),
+      purchases: toRowArray(state.purchases),
       rateMode: state.rateMode, rateSingle: state.rateSingle,
       ui: { mode: preferredMode(), lang: I18N.current }
     };
@@ -533,16 +615,19 @@
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
   function importData(obj) {
-    if (!obj || typeof obj !== "object" || (!Array.isArray(obj.holdings) && !Array.isArray(obj.purchases))) {
+    if (!obj || typeof obj !== "object" || (!Array.isArray(obj.depots) && !Array.isArray(obj.holdings) && !Array.isArray(obj.purchases))) {
       alert(t("imp.failFormat"));
       return;
     }
-    const h = normalizeRows(obj.holdings || []), p = normalizeRows(obj.purchases || []);
+    const depots = normalizeDepots(obj);
+    const p = normalizeRows(obj.purchases || []);
+    const h = [];
+    for (const d of depots) for (const r of d.rows) h.push(r);
     const unknown = h.concat(p).filter(r => r.q && !resolveEtf(r.q)).length;
     const msg = t("imp.confirm", { h: toRowArray(h).length, p: toRowArray(p).length })
       + (unknown ? " " + tpl("imp.warn", unknown) : "");
     if (!confirm(msg)) return;
-    state.holdings.length = 0; state.holdings.push(...h);
+    state.depots.length = 0; state.depots.push(...depots);
     state.purchases.length = 0; state.purchases.push(...p);
     if (obj.rateMode === "single" || obj.rateMode === "perEtf") state.rateMode = obj.rateMode;
     if (obj.rateSingle != null && Number.isFinite(Number(obj.rateSingle))) {
@@ -686,16 +771,48 @@
     if (t && t.type === "number") t.blur();
   }, { passive: true });
 
-  const buyEditor = createRowEditor("buy-rows", state.purchases, buyLive);
-  const holdEditor = createRowEditor("holdings-rows", state.holdings, holdingsLive);
+  const depotsWrap = document.getElementById("depots");
+  if (depotsWrap) {
+    depotsWrap.addEventListener("input", ev => {
+      const ds = ev.target && ev.target.dataset;
+      if (!ds || !ds.depotName) return;
+      const d = state.depots.find(x => x.id === ds.depotName);
+      if (!d) return;
+      d.name = ev.target.value;
+      save();
+    });
+    depotsWrap.addEventListener("click", ev => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest("[data-depot-del]") : null;
+      if (!btn) return;
+      const id = btn.dataset && btn.dataset.depotDel ? btn.dataset.depotDel : btn.getAttribute("data-depot-del");
+      if (state.depots.length <= 1) return;
+      const idx = state.depots.findIndex(x => x.id === id);
+      if (idx === -1) return;
+      const d = state.depots[idx];
+      if (!confirm(t("depot.delConfirm", { name: d.name }))) return;
+      state.depots.splice(idx, 1);
+      save();
+      renderAll();
+    });
+  }
+  const depotAdd = document.getElementById("depot-add");
+  if (depotAdd) depotAdd.addEventListener("click", () => {
+    state.depots.push({ id: nextDepotId(), name: nextDepotName(), rows: [] });
+    save();
+    renderAll();
+  });
+
+  const buyEditor = createRowEditor(document.getElementById("buy-rows"), state.purchases, buyLive);
 
   function renderAll() {
-    holdEditor.render(); buyEditor.render();
+    renderDepots();
+    buyEditor.render();
     document.getElementById("data-source").textContent = t("data.source", { date: ETF_DATA.asOf });
     document.getElementById("disclaimer").textContent = t("footer.disclaimer");
     updateHoldingsSum(); updateBuy(); renderProjRates(); updateProjection();
   }
 
+  renderDepots();
   updateBuy();
   updateHoldingsSum();
   renderProjRates();

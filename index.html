@@ -56,9 +56,10 @@
   </section>
 
   <section id="holdings">
-    <h2><span data-i18n="sec.holdings">Mein Depot</span> <div class="hint"><button class="hint-btn" type="button" data-i18n-aria="hint.aria">?</button><span class="hint-text hint-text-wide" data-i18n="sec.holdingsHint">Trage hier ein, was du bereits besitzt — pro ETF eine Zeile mit WKN und Betrag.</span></div></h2>
-    <div class="card">
-      <div id="holdings-rows"></div>
+    <h2><span data-i18n="sec.holdings">Meine Depots</span> <div class="hint"><button class="hint-btn" type="button" data-i18n-aria="hint.aria">?</button><span class="hint-text hint-text-wide" data-i18n="sec.holdingsHint">Trage hier ein, was du bereits besitzt — pro ETF eine Zeile mit WKN und Betrag. Du kannst mehrere Depots anlegen; die Summen aller Depots fließen in die Übersicht ein.</span></div></h2>
+    <div id="depots" class="depots"></div>
+    <button id="depot-add" class="btn btn-ghost depot-add" type="button" data-i18n="depot.add">Depot hinzufügen</button>
+    <div class="card depot-total">
       <div id="holdings-sum" class="holdings-sum"></div>
       <div id="holdings-fine" class="holdings-fine"></div>
     </div>

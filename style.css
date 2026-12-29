@@ -349,6 +349,17 @@ footer { padding: 16px 24px 36px; max-width: 1160px; margin: 0 auto; }
 [data-mode="dark"] #ico-moon { display: block; }
 .icon-del:hover { color: var(--red); border-color: var(--red); background: var(--err-bg); }
 
+.depots { display: flex; flex-direction: column; gap: 14px; }
+.depot-card { padding: 16px 18px; }
+.depot-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.depot-name { flex: 1 1 auto; min-width: 0; font-size: 15px; font-weight: 700; background: transparent; border-color: transparent; }
+.depot-name:hover { border-color: var(--border); background: var(--input-bg); }
+.depot-name:focus { background: var(--input-bg); }
+.depot-del { flex: none; height: 38px; }
+.depot-add { display: inline-block; margin-top: 14px; }
+.depot-total { margin-top: 16px; border-color: var(--strong); background: var(--kpi-bg); }
+.depot-total .holdings-sum { margin-top: 0; padding: 0; background: transparent; border: none; }
+
 .holdings-sum {
   display: flex;
   justify-content: space-between;
@@ -480,6 +491,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 @media (max-width: 760px) { .kpi-row { grid-template-columns: 1fr; } }
 @media (max-width: 660px) {
   .hold-name-wrap .hold-group { display: none; }
+  .depot-card { padding: 14px; }
 }
 @media (max-width: 520px) {
   .hold-name-wrap { display: none; }
