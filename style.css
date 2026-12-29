@@ -352,9 +352,9 @@ footer { padding: 16px 24px 36px; max-width: 1160px; margin: 0 auto; }
 .depots { display: flex; flex-direction: column; gap: 14px; }
 .depot-card { padding: 16px 18px; }
 .depot-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-.depot-name { flex: 1 1 auto; min-width: 0; font-size: 15px; font-weight: 700; background: transparent; border-color: transparent; }
-.depot-name:hover { border-color: var(--border); background: var(--input-bg); }
-.depot-name:focus { background: var(--input-bg); }
+input.depot-name { flex: 1 1 auto; min-width: 0; font-size: 15px; font-weight: 700; background: transparent; border-color: transparent; }
+input.depot-name:hover { border-color: var(--border); background: var(--input-bg); }
+input.depot-name:focus { border-color: var(--accent); background: var(--input-bg); }
 .depot-del { flex: none; height: 38px; }
 .depot-add { display: inline-block; margin-top: 14px; }
 .depot-total { margin-top: 16px; border-color: var(--strong); background: var(--kpi-bg); }
